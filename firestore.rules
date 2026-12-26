@@ -1,0 +1,404 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Primitive Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 254
+        && id == id.lower()
+        && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isRequiredString(data, key, minLen, maxLen) {
+      return (key in data) && data[key] is string && data[key].size() >= minLen && data[key].size() <= maxLen;
+    }
+
+    function isValidAmount(val) {
+      return (val is int || val is float) && val > 0 && val <= 10000000000;
+    }
+
+    function isNonNegativeAmount(val) {
+      return (val is int || val is float) && val >= 0 && val <= 10000000000;
+    }
+
+    function isDateString(val) {
+      return val is string && val.size() >= 10 && val.size() <= 20 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // ---------- Role Helpers ----------
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && userEmail() == 'absabjalb@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function hasActiveAuthorizedUser() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/authorizedUsers/$(userEmail()))
+        && get(/databases/$(database)/documents/authorizedUsers/$(userEmail())).data.active == true;
+    }
+
+    function authorizedRole() {
+      return get(/databases/$(database)/documents/authorizedUsers/$(userEmail())).data.role;
+    }
+
+    function isTeamMember() {
+      return isAdmin() || hasActiveAuthorizedUser();
+    }
+
+    function isFinanceManager() {
+      return isAdmin()
+        || (hasActiveAuthorizedUser() && (authorizedRole() in ['admin', 'manager', 'accountant']));
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'createdAt', 'createdBy'])
+        && isValidId(data.uid)
+        && isRequiredString(data, 'email', 3, 254)
+        && data.email == data.email.lower()
+        && isRequiredString(data, 'name', 1, 120)
+        && data.createdAt is timestamp
+        && isRequiredString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidAuthorizedUser(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'active', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['email', 'name', 'role', 'employeeId', 'active', 'createdAt', 'updatedAt', 'createdBy'])
+        && isRequiredString(data, 'email', 3, 254)
+        && data.email == data.email.lower()
+        && data.email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$')
+        && isRequiredString(data, 'name', 1, 120)
+        && data.role in ['admin', 'accountant', 'manager', 'staff']
+        && isOptionalString(data, 'employeeId', 128)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isRequiredString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['name', 'designation', 'monthlySalary', 'joinDate', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['name', 'nameUr', 'email', 'phone', 'cnic', 'designation', 'department', 'monthlySalary', 'joinDate', 'status', 'address', 'notes', 'createdAt', 'updatedAt', 'createdBy'])
+        && isRequiredString(data, 'name', 1, 120)
+        && isOptionalString(data, 'nameUr', 120)
+        && isOptionalString(data, 'email', 254)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'cnic', 30)
+        && isRequiredString(data, 'designation', 1, 100)
+        && isOptionalString(data, 'department', 100)
+        && isNonNegativeAmount(data.monthlySalary)
+        && isDateString(data.joinDate)
+        && data.status in ['active', 'inactive']
+        && isOptionalString(data, 'address', 300)
+        && isOptionalString(data, 'notes', 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isRequiredString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidContractor(data) {
+      return data.keys().hasAll(['name', 'trade', 'contractTitle', 'totalContractAmount', 'paidAmount', 'startDate', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['name', 'company', 'trade', 'phone', 'cnic', 'contractTitle', 'totalContractAmount', 'paidAmount', 'startDate', 'status', 'notes', 'createdAt', 'updatedAt', 'createdBy'])
+        && isRequiredString(data, 'name', 1, 120)
+        && isOptionalString(data, 'company', 140)
+        && isRequiredString(data, 'trade', 1, 100)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'cnic', 30)
+        && isRequiredString(data, 'contractTitle', 1, 180)
+        && isNonNegativeAmount(data.totalContractAmount)
+        && isNonNegativeAmount(data.paidAmount)
+        && data.paidAmount <= data.totalContractAmount
+        && isDateString(data.startDate)
+        && data.status in ['active', 'completed', 'paused']
+        && isOptionalString(data, 'notes', 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isRequiredString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['type', 'category', 'amount', 'date', 'description', 'paymentMethod', 'linkedType', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['type', 'category', 'amount', 'date', 'description', 'partyName', 'paymentMethod', 'referenceNo', 'linkedType', 'linkedId', 'salaryMonth', 'receiptId', 'notes', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.type in ['income', 'expense']
+        && isRequiredString(data, 'category', 1, 80)
+        && isValidAmount(data.amount)
+        && isDateString(data.date)
+        && isRequiredString(data, 'description', 1, 240)
+        && isOptionalString(data, 'partyName', 140)
+        && data.paymentMethod in ['cash', 'bank', 'cheque', 'online']
+        && isOptionalString(data, 'referenceNo', 80)
+        && data.linkedType in ['none', 'contractor', 'employee', 'receivable']
+        && isOptionalString(data, 'linkedId', 128)
+        && (data.linkedType == 'none' || (('linkedId' in data) && data.linkedId is string && data.linkedId.size() > 0))
+        && isOptionalString(data, 'salaryMonth', 10)
+        && isOptionalString(data, 'receiptId', 128)
+        && isOptionalString(data, 'notes', 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isRequiredString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll(['receiptNo', 'direction', 'amount', 'date', 'partyName', 'partyType', 'paymentMethod', 'purpose', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['receiptNo', 'direction', 'amount', 'date', 'partyName', 'partyType', 'linkedId', 'paymentMethod', 'purpose', 'plotOrUnit', 'salaryMonth', 'notes', 'transactionId', 'createdAt', 'createdBy'])
+        && isRequiredString(data, 'receiptNo', 1, 60)
+        && data.direction in ['received', 'paid']
+        && isValidAmount(data.amount)
+        && isDateString(data.date)
+        && isRequiredString(data, 'partyName', 1, 140)
+        && data.partyType in ['resident', 'contractor', 'employee', 'vendor', 'other']
+        && isOptionalString(data, 'linkedId', 128)
+        && data.paymentMethod in ['cash', 'bank', 'cheque', 'online']
+        && isRequiredString(data, 'purpose', 1, 200)
+        && isOptionalString(data, 'plotOrUnit', 80)
+        && isOptionalString(data, 'salaryMonth', 10)
+        && isOptionalString(data, 'notes', 600)
+        && isOptionalString(data, 'transactionId', 128)
+        && data.createdAt is timestamp
+        && isRequiredString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidReceivable(data) {
+      return data.keys().hasAll(['title', 'payerName', 'category', 'totalAmount', 'paidAmount', 'dueDate', 'status', 'createdAt', 'updatedAt', 'createdBy'])
+        && data.keys().hasOnly(['title', 'payerName', 'plotOrUnit', 'phone', 'category', 'totalAmount', 'paidAmount', 'dueDate', 'status', 'notes', 'createdAt', 'updatedAt', 'createdBy'])
+        && isRequiredString(data, 'title', 1, 180)
+        && isRequiredString(data, 'payerName', 1, 140)
+        && isOptionalString(data, 'plotOrUnit', 80)
+        && isOptionalString(data, 'phone', 40)
+        && data.category in ['installment', 'maintenance', 'development', 'utility', 'other']
+        && isValidAmount(data.totalAmount)
+        && isNonNegativeAmount(data.paidAmount)
+        && data.paidAmount <= data.totalAmount
+        && isDateString(data.dueDate)
+        && data.status in ['pending', 'partial', 'paid']
+        && isOptionalString(data, 'notes', 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isRequiredString(data, 'createdBy', 1, 128);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['societyName', 'receiptPrefix', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['societyName', 'societyNameUr', 'address', 'phone', 'email', 'receiptPrefix', 'updatedAt', 'updatedBy'])
+        && isRequiredString(data, 'societyName', 1, 120)
+        && isOptionalString(data, 'societyNameUr', 120)
+        && isOptionalString(data, 'address', 250)
+        && isOptionalString(data, 'phone', 60)
+        && isOptionalString(data, 'email', 254)
+        && isRequiredString(data, 'receiptPrefix', 1, 16)
+        && data.updatedAt is timestamp
+        && isRequiredString(data, 'updatedBy', 1, 128);
+    }
+
+    // ---------- Collection Match Rules ----------
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isVerifiedUser() && adminUid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isVerifiedUser()
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminUid
+        && incoming().createdAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(adminUid) && isAdmin() && adminUid != request.auth.uid;
+    }
+
+    match /authorizedUsers/{emailId} {
+      allow get: if isValidEmailDocId(emailId) && (isAdmin() || (isVerifiedUser() && emailId == userEmail()));
+      allow list: if isAdmin();
+      allow create: if isValidEmailDocId(emailId)
+        && isVerifiedUser()
+        && isValidAuthorizedUser(incoming())
+        && incoming().email == emailId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isAdmin();
+      allow update: if isValidEmailDocId(emailId)
+        && isVerifiedUser()
+        && isValidAuthorizedUser(incoming())
+        && isAdmin()
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'employeeId', 'active', 'updatedAt']);
+      allow delete: if isValidEmailDocId(emailId) && isAdmin();
+    }
+
+    match /employees/{employeeId} {
+      allow get: if isValidId(employeeId) && (isFinanceManager() || (hasActiveAuthorizedUser() && resource.data.email == userEmail()));
+      allow list: if isFinanceManager();
+      allow create: if isValidId(employeeId)
+        && isVerifiedUser()
+        && isValidEmployee(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isAdmin();
+      allow update: if isValidId(employeeId)
+        && isVerifiedUser()
+        && isValidEmployee(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameUr', 'email', 'phone', 'cnic', 'designation', 'department', 'monthlySalary', 'joinDate', 'status', 'address', 'notes', 'updatedAt']);
+      allow delete: if isValidId(employeeId) && isAdmin();
+    }
+
+    match /contractors/{contractorId} {
+      allow get: if isValidId(contractorId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(contractorId)
+        && isVerifiedUser()
+        && isValidContractor(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isFinanceManager();
+      allow update: if isValidId(contractorId)
+        && isVerifiedUser()
+        && isValidContractor(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && (
+          (isFinanceManager() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'company', 'trade', 'phone', 'cnic', 'contractTitle', 'totalContractAmount', 'paidAmount', 'startDate', 'status', 'notes', 'updatedAt']))
+          || (isTeamMember() && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'updatedAt']) && incoming().paidAmount >= existing().paidAmount)
+        );
+      allow delete: if isValidId(contractorId) && isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(transactionId)
+        && isVerifiedUser()
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isTeamMember();
+      allow update: if isValidId(transactionId)
+        && isVerifiedUser()
+        && isValidTransaction(incoming())
+        && isFinanceManager()
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['type', 'category', 'amount', 'date', 'description', 'partyName', 'paymentMethod', 'referenceNo', 'linkedType', 'linkedId', 'salaryMonth', 'receiptId', 'notes', 'updatedAt']);
+      allow delete: if isValidId(transactionId) && isAdmin();
+    }
+
+    match /receipts/{receiptId} {
+      allow get: if isValidId(receiptId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(receiptId)
+        && isVerifiedUser()
+        && isValidReceipt(incoming())
+        && incoming().createdAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isTeamMember();
+      allow update: if isValidId(receiptId)
+        && isVerifiedUser()
+        && isValidReceipt(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['receiptNo', 'direction', 'amount', 'date', 'partyName', 'partyType', 'linkedId', 'paymentMethod', 'purpose', 'plotOrUnit', 'salaryMonth', 'notes', 'transactionId']);
+      allow delete: if isValidId(receiptId) && isAdmin();
+    }
+
+    match /receivables/{receivableId} {
+      allow get: if isValidId(receivableId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(receivableId)
+        && isVerifiedUser()
+        && isValidReceivable(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().createdBy == request.auth.uid
+        && isFinanceManager();
+      allow update: if isValidId(receivableId)
+        && isVerifiedUser()
+        && isValidReceivable(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && (
+          (isFinanceManager() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'payerName', 'plotOrUnit', 'phone', 'category', 'totalAmount', 'paidAmount', 'dueDate', 'status', 'notes', 'updatedAt']))
+          || (isTeamMember() && existing().status != 'paid' && incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'status', 'updatedAt']) && incoming().paidAmount >= existing().paidAmount)
+        );
+      allow delete: if isValidId(receivableId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isTeamMember();
+      allow list: if isTeamMember();
+      allow create: if isValidId(settingId)
+        && isVerifiedUser()
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && isAdmin();
+      allow update: if isValidId(settingId)
+        && isVerifiedUser()
+        && isValidSettings(incoming())
+        && isAdmin()
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['societyName', 'societyNameUr', 'address', 'phone', 'email', 'receiptPrefix', 'updatedAt', 'updatedBy']);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+  }
+}

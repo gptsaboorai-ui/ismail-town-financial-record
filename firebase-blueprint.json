@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified administrator UID registered to manage Ismail Town Financial Record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["uid", "email", "name", "createdAt", "createdBy"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "Admin-registered employee email authorized to access the financial workspace.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 254 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "accountant", "manager", "staff"] },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["email", "name", "role", "active", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Staff profile and monthly compensation record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nameUr": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "cnic": { "type": "string", "maxLength": 30 },
+        "designation": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 100 },
+        "monthlySalary": { "type": "number" },
+        "joinDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "address": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["name", "designation", "monthlySalary", "joinDate", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Contractor": {
+      "title": "Contractor",
+      "description": "Contractor account tracking total contract value and payments.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "company": { "type": "string", "maxLength": 140 },
+        "trade": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "cnic": { "type": "string", "maxLength": 30 },
+        "contractTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "totalContractAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "completed", "paused"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["name", "trade", "contractTitle", "totalContractAmount", "paidAmount", "startDate", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Daily income or expense ledger entry.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "partyName": { "type": "string", "maxLength": 140 },
+        "paymentMethod": { "type": "string", "enum": ["cash", "bank", "cheque", "online"] },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "linkedType": { "type": "string", "enum": ["none", "contractor", "employee", "receivable"] },
+        "linkedId": { "type": "string", "maxLength": 128 },
+        "salaryMonth": { "type": "string", "maxLength": 10 },
+        "receiptId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["type", "category", "amount", "date", "description", "paymentMethod", "linkedType", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Official payment or receipt voucher issued or received by Ismail Town.",
+      "type": "object",
+      "properties": {
+        "receiptNo": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "direction": { "type": "string", "enum": ["received", "paid"] },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "partyType": { "type": "string", "enum": ["resident", "contractor", "employee", "vendor", "other"] },
+        "linkedId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "enum": ["cash", "bank", "cheque", "online"] },
+        "purpose": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "plotOrUnit": { "type": "string", "maxLength": 80 },
+        "salaryMonth": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["receiptNo", "direction", "amount", "date", "partyName", "partyType", "paymentMethod", "purpose", "createdAt", "createdBy"]
+    },
+    "Receivable": {
+      "title": "Receivable",
+      "description": "Outstanding resident or society receivable dues.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "payerName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "plotOrUnit": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "enum": ["installment", "maintenance", "development", "utility", "other"] },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueDate": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "status": { "type": "string", "enum": ["pending", "partial", "paid"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["title", "payerName", "category", "totalAmount", "paidAmount", "dueDate", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "SocietySettings": {
+      "title": "SocietySettings",
+      "description": "General society profile used on printed receipts and PDF reports.",
+      "type": "object",
+      "properties": {
+        "societyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "societyNameUr": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 250 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "email": { "type": "string", "maxLength": 254 },
+        "receiptPrefix": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["societyName", "receiptPrefix", "updatedAt", "updatedBy"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator role registry keyed by Firebase Auth UID."
+    },
+    "/authorizedUsers/{emailId}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Admin-registered employee login whitelist keyed by lowercase email."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Employee directory and monthly salary details."
+    },
+    "/contractors/{contractorId}": {
+      "schema": { "$ref": "#/entities/Contractor" },
+      "description": "Contractor accounts, contract totals, and paid balances."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Daily income and expense financial ledger."
+    },
+    "/receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/Receipt" },
+      "description": "Payments and official receipt vouchers."
+    },
+    "/receivables/{receivableId}": {
+      "schema": { "$ref": "#/entities/Receivable" },
+      "description": "Outstanding resident and plot receivable dues."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SocietySettings" },
+      "description": "Organization metadata for receipts and PDF reports."
+    }
+  }
+}

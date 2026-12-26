@@ -1,0 +1,6 @@
+{
+  "name": "Ismail Town Financial Record",
+  "description": "Bilingual Urdu and English financial ledger, employee & contractor management, payments, receipts, outstanding balances, and PDF reporting for Ismail Town.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
